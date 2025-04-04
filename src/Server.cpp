@@ -79,22 +79,31 @@ int Server::handleClientInput(int client_fd)
 {
   char buffer[512];
   ssize_t bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
-  if (bytes <= 0)
+  if (bytes < 0)
+  {
+    std::cerr << "recv failed for client fd=" << client_fd << "\n";
+    close(client_fd);
+    epoll_ctl(epfd, EPOLL_CTL_DEL, client_fd, nullptr);
+    return -1;
+  }
+  else if (bytes == 0)
   {
     std::cout << "Client disconnected: fd=" << client_fd << "\n";
     close(client_fd);
     epoll_ctl(epfd, EPOLL_CTL_DEL, client_fd, nullptr);
+    return 0;
   }
-  else
-  {
-    buffer[bytes] = '\0';
-    std::cout << "Received: " << buffer;
 
-    if (send(client_fd, "+PONG\r\n", 7, 0) == -1)
-    {
-      std::cerr << "send failed\n";
-      close(client_fd);
-      epoll_ctl(epfd, EPOLL_CTL_DEL, client_fd, nullptr);
-    }
+  buffer[bytes] = '\0';
+  std::cout << "Received: " << buffer;
+
+  if (send(client_fd, "+PONG\r\n", 7, 0) == -1)
+  {
+    std::cerr << "send failed for client fd=" << client_fd << "\n";
+    close(client_fd);
+    epoll_ctl(epfd, EPOLL_CTL_DEL, client_fd, nullptr);
+    return -1;
   }
+
+  return 0;
 }
