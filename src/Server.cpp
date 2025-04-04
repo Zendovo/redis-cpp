@@ -1,86 +1,100 @@
 #include <iostream>
-#include <cstdlib>
-#include <string>
-#include <cstring>
 #include <unistd.h>
-#include <sys/types.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
-#include <netdb.h>
+#include <fcntl.h>
+#include <sys/epoll.h>
+#include "../include/Server.hpp"
 
-int main(int argc, char **argv)
+Server::Server(int fd)
 {
-  // Flush after every std::cout / std::cerr
-  std::cout << std::unitbuf;
-  std::cerr << std::unitbuf;
-
-  int server_fd = socket(AF_INET, SOCK_STREAM, 0);
-  if (server_fd < 0)
+  server_fd = fd;
+  setNonBlocking(server_fd);
+  epfd = epoll_create1(0);
+  if (epfd == -1)
   {
-    std::cerr << "Failed to create server socket\n";
-    return 1;
+    std::cerr << "epoll_create1 failed\n";
+    exit(EXIT_FAILURE);
   }
+  epoll_event event{};
+  event.events = EPOLLIN;
+  event.data.fd = server_fd;
+  epoll_ctl(epfd, EPOLL_CTL_ADD, server_fd, &event);
+}
 
-  // Since the tester restarts your program quite often, setting SO_REUSEADDR
-  // ensures that we don't run into 'Address already in use' errors
-  int reuse = 1;
-  if (setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0)
+void Server::startLoop()
+{
+  while (true)
   {
-    std::cerr << "setsockopt failed\n";
-    return 1;
-  }
-
-  struct sockaddr_in server_addr;
-  server_addr.sin_family = AF_INET;
-  server_addr.sin_addr.s_addr = INADDR_ANY;
-  server_addr.sin_port = htons(6379);
-
-  if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) != 0)
-  {
-    std::cerr << "Failed to bind to port 6379\n";
-    return 1;
-  }
-
-  int connection_backlog = 5;
-  if (listen(server_fd, connection_backlog) != 0)
-  {
-    std::cerr << "listen failed\n";
-    return 1;
-  }
-
-  struct sockaddr_in client_addr;
-  int client_addr_len = sizeof(client_addr);
-  std::cout << "Waiting for a client to connect...\n";
-
-  while (1)
-  {
-    int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, (socklen_t *)&client_addr_len);
-
-    char buffer[512];
-    ssize_t bytes_received;
-
-    while ((bytes_received = recv(client_fd, buffer, sizeof(buffer) - 1, 0)) > 0)
+    int num_events = epoll_wait(epfd, events, MAX_EVENTS, -1);
+    for (int i = 0; i < num_events; ++i)
     {
-      buffer[bytes_received] = '\0';
-      std::cout << "Received: " << buffer << "\n";
+      int fd = events[i].data.fd;
 
-      if (send(client_fd, "+PONG\r\n", 7, 0) == -1)
+      // Handle server socket
+      if (fd == server_fd)
       {
-        std::cerr << "send failed\n";
-        close(client_fd);
-        break;
+        if (handleNewClient() == -1)
+        {
+          continue;
+        }
+        continue;
       }
-    }
 
-    if (bytes_received == -1)
-    {
-      std::cerr << "recv failed\n";
+      // Handle client input
+      handleClientInput(fd);
     }
-
-    close(client_fd);
   }
 
   close(server_fd);
+  close(epfd);
+}
+
+void Server::setNonBlocking(int fd)
+{
+  int flags = fcntl(fd, F_GETFL, 0);
+  fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+}
+
+int Server::handleNewClient()
+{
+  sockaddr_in client_addr{};
+  socklen_t client_len = sizeof(client_addr);
+  int client_fd = accept(server_fd, (sockaddr *)&client_addr, &client_len);
+  if (client_fd == -1)
+    return -1;
+
+  setNonBlocking(client_fd);
+  epoll_event client_event{};
+  client_event.events = EPOLLIN;
+  client_event.data.fd = client_fd;
+  epoll_ctl(epfd, EPOLL_CTL_ADD, client_fd, &client_event);
+
+  std::cout << "New client: fd=" << client_fd << "\n";
 
   return 0;
+}
+
+int Server::handleClientInput(int client_fd)
+{
+  char buffer[512];
+  ssize_t bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
+  if (bytes <= 0)
+  {
+    std::cout << "Client disconnected: fd=" << client_fd << "\n";
+    close(client_fd);
+    epoll_ctl(epfd, EPOLL_CTL_DEL, client_fd, nullptr);
+  }
+  else
+  {
+    buffer[bytes] = '\0';
+    std::cout << "Received: " << buffer;
+
+    if (send(client_fd, "+PONG\r\n", 7, 0) == -1)
+    {
+      std::cerr << "send failed\n";
+      close(client_fd);
+      epoll_ctl(epfd, EPOLL_CTL_DEL, client_fd, nullptr);
+    }
+  }
 }
