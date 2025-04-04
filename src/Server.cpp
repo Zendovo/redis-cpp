@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <sys/epoll.h>
 #include "../include/Server.hpp"
+#include "../include/CommandHandler.hpp"
 
 Server::Server(int fd)
 {
@@ -95,9 +96,12 @@ int Server::handleClientInput(int client_fd)
   }
 
   buffer[bytes] = '\0';
-  std::cout << "Received: " << buffer;
 
-  if (send(client_fd, "+PONG\r\n", 7, 0) == -1)
+  std::string command(buffer);
+  std::cout << "Received command: " << Resp::printEscapedString(command) << std::endl;
+  std::string response = CommandHandler::handleCommand(command);
+
+  if (send(client_fd, (const void *)response.c_str(), response.length(), 0) == -1)
   {
     std::cerr << "send failed for client fd=" << client_fd << "\n";
     close(client_fd);
