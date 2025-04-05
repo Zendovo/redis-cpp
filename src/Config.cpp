@@ -4,15 +4,9 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include "../include/Config.hpp"
 
 using namespace std;
-
-struct RedisConfig
-{
-    string dir;
-    string dbfilename;
-    bool verbose;
-};
 
 typedef function<void(RedisConfig &)> NoArgHandle;
 typedef function<void(RedisConfig &, const string &)> OneArgHandle;
@@ -31,6 +25,10 @@ const unordered_map<string, OneArgHandle> OneArgs{
     {"--dbfilename", [](RedisConfig &s, const string &arg)
      {
          s.dbfilename = arg;
+     }},
+    {"--port", [](RedisConfig &s, const string &arg)
+     {
+         s.port = stoi(arg);
      }}};
 
 RedisConfig parseConfig(int argc, char *argv[])

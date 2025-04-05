@@ -35,14 +35,16 @@ int main(int argc, char **argv)
     return 1;
   }
 
+  RedisConfig cfg = parseConfig(argc, argv);
+
   struct sockaddr_in server_addr;
   server_addr.sin_family = AF_INET;
   server_addr.sin_addr.s_addr = INADDR_ANY;
-  server_addr.sin_port = htons(6379);
+  server_addr.sin_port = htons(cfg.port);
 
   if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) != 0)
   {
-    std::cerr << "Failed to bind to port 6379\n";
+    std::cerr << "Failed to bind to port " << cfg.port << "\n";
     return 1;
   }
 
@@ -57,7 +59,6 @@ int main(int argc, char **argv)
   int client_addr_len = sizeof(client_addr);
   std::cout << "Waiting for a client to connect...\n";
 
-  RedisConfig cfg = parseConfig(argc, argv);
   CommandHandler *instance = CommandHandler::getInstance();
   instance->config = cfg;
 
