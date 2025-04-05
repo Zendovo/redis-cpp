@@ -20,6 +20,7 @@ struct RespValue
         Error,
         Integer,
         BulkString,
+        NullBulkString,
         Array
     };
     Type type;
@@ -46,6 +47,11 @@ struct RespValue
     static RespValue bulkString(const std::string &s)
     {
         return {Type::BulkString, s, 0, {}};
+    }
+
+    static RespValue nullBulkString()
+    {
+        return {Type::NullBulkString, "", 0, {}};
     }
 
     static RespValue array_f(const RespArray &arr)

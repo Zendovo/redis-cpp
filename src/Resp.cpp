@@ -63,6 +63,9 @@ std::string Resp::buildRespString(RespValue &value)
         oss << "$" << value.str.size() << "\r\n"
             << value.str << "\r\n";
         break;
+    case RespValue::Type::NullBulkString:
+        oss << "$-1\r\n";
+        break;
     case RespValue::Type::Array:
         oss << "*" << value.array.size() << "\r\n";
         for (auto &item : value.array)

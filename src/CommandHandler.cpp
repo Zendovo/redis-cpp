@@ -1,4 +1,7 @@
 #include "../include/CommandHandler.hpp"
+#include "../include/CommandRegistry.hpp"
+
+std::unordered_map<std::string, std::string> kv_store;
 
 std::string CommandHandler::handleCommand(std::string &command)
 {
@@ -7,30 +10,36 @@ std::string CommandHandler::handleCommand(std::string &command)
     Command cmd = Resp::parseCommand(value);
     RespValue response = executeCommand(cmd.name, cmd.args);
     std::string resp = Resp::buildRespString(response);
-    std::cout << "Response: " << Resp::printEscapedString(command) << std::endl;
+    std::cout << "Response: " << Resp::printEscapedString(resp) << std::endl;
     return resp;
+}
+
+CommandRegistrar::CommandRegistrar(const std::string &name, std::function<RespValue(RespArray &)> func)
+{
+    CommandHandler *instance = CommandHandler::getInstance();
+    instance->command_map[name] = func;
+}
+
+CommandHandler *CommandHandler::instance{nullptr};
+std::mutex CommandHandler::mutex_;
+
+CommandHandler *CommandHandler::getInstance()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (instance == nullptr)
+    {
+        instance = new CommandHandler();
+    }
+    return instance;
 }
 
 RespValue CommandHandler::executeCommand(std::string &command, RespArray &args)
 {
-    if (command == "PING")
+    CommandHandler *instance = CommandHandler::getInstance();
+    if (instance->command_map.find(command) == instance->command_map.end())
     {
-        return ping();
+        return RespValue::error("ERR unknown command '" + command + "'");
     }
-    else if (command == "ECHO")
-    {
-        return echo(args.empty() ? "" : args[1].str);
-    }
-    else
-    {
-        return RespValue{RespValue::Type::Error, "Invalid Command", 0, {}};
-    }
-}
-
-RespValue CommandHandler::ping() {
-    return {RespValue{RespValue::Type::BulkString, "PONG", 0, {}}};
-}
-
-RespValue CommandHandler::echo(const std::string &message) {
-    return RespValue{RespValue::Type::BulkString, message, 0, {}};
+    std::function<RespValue(RespArray &)> fn = instance->command_map[command];
+    return fn(args);
 }
