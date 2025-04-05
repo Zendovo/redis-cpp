@@ -1,5 +1,6 @@
 #include "../include/CommandHandler.hpp"
 #include "../include/CommandRegistry.hpp"
+#include "../include/RdbParser.hpp"
 
 std::string CommandHandler::handleCommand(std::string &command)
 {
@@ -42,12 +43,29 @@ RespValue CommandHandler::executeCommand(std::string &command, RespArray &args)
     return fn(args);
 }
 
+void CommandHandler::loadFromRdb(const std::string &rdbFilePath)
+{
+    kv_store = parseRdb(rdbFilePath).first;
+}
+
+std::vector<std::string> CommandHandler::getAllKeys()
+{
+    std::lock_guard<std::mutex> lock(kv_mutex);
+    std::vector<std::string> keys;
+    for (const auto &pair : kv_store)
+    {
+        keys.push_back(pair.first);
+    }
+    return keys;
+}
+
 void CommandHandler::set(std::string &key, std::string &value, int expire_time)
 {
     std::lock_guard<std::mutex> lock(kv_mutex);
     kv_store[key] = value;
     std::cout << "set_expire_time:" << expire_time << std::endl;
-    if (expire_time > -1) {
+    if (expire_time > -1)
+    {
         auto now = std::chrono::system_clock::now();
         long now_in_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
         long expiration_time = now_in_ms + expire_time;

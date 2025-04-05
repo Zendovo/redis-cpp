@@ -21,6 +21,9 @@ public:
     std::unordered_map<std::string, std::function<RespValue(RespArray &)>> command_map;
     RedisConfig config;
 
+    void loadFromRdb(const std::string &rdbFilePath);
+
+    std::vector<std::string> getAllKeys();
     void set(std::string &key, std::string &value, int expire_time = -1);
     std::optional<std::string> get(std::string &key);
     void del(std::string &key);

@@ -61,6 +61,8 @@ int main(int argc, char **argv)
   CommandHandler *instance = CommandHandler::getInstance();
   instance->config = cfg;
 
+  if (!cfg.dbfilename.empty()) instance->loadFromRdb(cfg.dir + "/" + cfg.dbfilename);
+
   Server server(server_fd);
   server.startLoop();
 
