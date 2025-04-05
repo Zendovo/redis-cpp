@@ -17,9 +17,9 @@ RespValue configCommand(RespArray &args) {
         }
         CommandHandler *instance = CommandHandler::getInstance();
         if (args[2].str == "dir") {
-            return RespValue::bulkString(instance->config.dir);
+            return RespValue::array_f({RespValue::bulkString("dir"), RespValue::bulkString(instance->config.dir)});
         } else if (args[2].str == "dbfilename") {
-            return RespValue::bulkString(instance->config.dbfilename);
+            return RespValue::array_f({RespValue::bulkString("dbfilename"), RespValue::bulkString(instance->config.dbfilename)});
         } else {
             return RespValue::error("ERR unknown configuration parameter");
         }
