@@ -6,9 +6,8 @@
 #include <unordered_map>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include "Resp.hpp"
-
-extern std::unordered_map<std::string, std::string> kv_store;
 
 class CommandHandler
 {
@@ -20,9 +19,16 @@ public:
 
     std::unordered_map<std::string, std::function<RespValue(RespArray &)>> command_map;
 
+    void set(std::string &key, std::string &value, int expire_time = -1);
+    std::optional<std::string> get(std::string &key);
+    void del(std::string &key);
+
 private:
     static CommandHandler *instance;
     static std::mutex mutex_;
+    std::unordered_map<std::string, std::string> kv_store;
+    std::unordered_map<std::string, long> kexp_store;
+    std::mutex kv_mutex;
     
     static RespValue executeCommand(std::string &command, RespArray &args);
 

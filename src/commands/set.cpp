@@ -1,3 +1,4 @@
+#include <chrono>
 #include "../../include/CommandRegistry.hpp"
 #include "../../include/Resp.hpp"
 #include "../../include/CommandHandler.hpp"
@@ -11,7 +12,23 @@ RespValue setCommand(RespArray &args) {
         return RespValue::error("ERR value is not a string");
     }
 
-    kv_store[args[1].str] = args[2].str;
+    CommandHandler *instance = CommandHandler::getInstance();
+
+    if (args.size() == 5) {
+        if (args[3].str.compare("PX") != 0) {
+            return RespValue::error("ERR invalid command format");
+        }
+        try {
+            instance->set(args[1].str, args[2].str, std::stoi(args[4].str));
+        } catch (const std::invalid_argument &e) {
+            return RespValue::error("ERR invalid expire time");
+        } catch (const std::out_of_range &e) {
+            return RespValue::error("ERR expire time out of range");
+        }
+    } else {
+        instance->set(args[1].str, args[2].str);
+    }
+
     return RespValue::simpleString("OK");
 }
 

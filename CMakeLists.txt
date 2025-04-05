@@ -10,7 +10,7 @@ set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
 # Use vcpkg toolchain file
-set(asio_DIR "$ENV{HOME}/vcpkg/packages/asio_x64-linux/share/asio")
+set(asio_DIR "$ENV{HOME}/.vcpkg/packages/asio_x64-linux/share/asio")
 
 find_package(asio CONFIG REQUIRED)
 

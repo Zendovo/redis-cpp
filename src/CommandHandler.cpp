@@ -1,8 +1,6 @@
 #include "../include/CommandHandler.hpp"
 #include "../include/CommandRegistry.hpp"
 
-std::unordered_map<std::string, std::string> kv_store;
-
 std::string CommandHandler::handleCommand(std::string &command)
 {
     std::istringstream stream(command);
@@ -42,4 +40,50 @@ RespValue CommandHandler::executeCommand(std::string &command, RespArray &args)
     }
     std::function<RespValue(RespArray &)> fn = instance->command_map[command];
     return fn(args);
+}
+
+void CommandHandler::set(std::string &key, std::string &value, int expire_time)
+{
+    std::lock_guard<std::mutex> lock(kv_mutex);
+    kv_store[key] = value;
+    std::cout << "set_expire_time:" << expire_time << std::endl;
+    if (expire_time > -1) {
+        auto now = std::chrono::system_clock::now();
+        long now_in_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+        long expiration_time = now_in_ms + expire_time;
+        kexp_store[key] = expiration_time;
+    }
+    else
+    {
+        kexp_store.erase(key);
+    }
+}
+
+std::optional<std::string> CommandHandler::get(std::string &key)
+{
+    std::lock_guard<std::mutex> lock(kv_mutex);
+    auto it = kv_store.find(key);
+    if (it != kv_store.end())
+    {
+        auto exp_it = kexp_store.find(key);
+        if (exp_it != kexp_store.end())
+        {
+            auto now = std::chrono::system_clock::now();
+            long current_time = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+            if (current_time > exp_it->second)
+            {
+                kv_store.erase(key);
+                kexp_store.erase(key);
+                return std::nullopt;
+            }
+        }
+        return it->second;
+    }
+    return std::nullopt;
+}
+
+void CommandHandler::del(std::string &key)
+{
+    std::lock_guard<std::mutex> lock(kv_mutex);
+    kv_store.erase(key);
 }
