@@ -10,6 +10,8 @@
 #include <fcntl.h>
 #include <sys/epoll.h>
 #include "../include/Server.hpp"
+#include "../include/Config.hpp"
+#include "../include/CommandHandler.hpp"
 
 int main(int argc, char **argv)
 {
@@ -54,6 +56,10 @@ int main(int argc, char **argv)
   struct sockaddr_in client_addr;
   int client_addr_len = sizeof(client_addr);
   std::cout << "Waiting for a client to connect...\n";
+
+  RedisConfig cfg = parseConfig(argc, argv);
+  CommandHandler *instance = CommandHandler::getInstance();
+  instance->config = cfg;
 
   Server server(server_fd);
   server.startLoop();

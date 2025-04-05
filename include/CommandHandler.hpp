@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include "Resp.hpp"
+#include "Config.hpp"
 
 class CommandHandler
 {
@@ -18,6 +19,7 @@ public:
     CommandHandler(const CommandHandler &) = delete;
 
     std::unordered_map<std::string, std::function<RespValue(RespArray &)>> command_map;
+    RedisConfig config;
 
     void set(std::string &key, std::string &value, int expire_time = -1);
     std::optional<std::string> get(std::string &key);
