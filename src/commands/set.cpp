@@ -1,4 +1,5 @@
 #include <chrono>
+#include <strings.h>
 #include "../../include/CommandRegistry.hpp"
 #include "../../include/Resp.hpp"
 #include "../../include/CommandHandler.hpp"
@@ -15,7 +16,7 @@ RespValue setCommand(RespArray &args) {
     CommandHandler *instance = CommandHandler::getInstance();
 
     if (args.size() == 5) {
-        if (args[3].str.compare("PX") != 0) {
+        if (strcasecmp(args[3].str.c_str(), "PX") != 0) {
             return RespValue::error("ERR invalid command format");
         }
         try {
