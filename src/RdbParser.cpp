@@ -49,6 +49,15 @@ std::pair<std::unordered_map<std::string, std::string>, std::unordered_map<std::
             continue;
         }
 
+        unsigned long expiry;
+        bool has_expiry = false;
+        if (type == (char)0xFC) {
+            if (fread(&expiry, sizeof(expiry), 1, file) != 1) break;
+            has_expiry = true; // Set the flag to true when expiry is read
+
+            if (fread(&type, 1, 1, file) != 1) break; // read value type
+        }
+
         // Skip checking for type field
         // Assume string type for simplicity
 
@@ -65,6 +74,7 @@ std::pair<std::unordered_map<std::string, std::string>, std::unordered_map<std::
         if (fread(value.data(), 1, valueLength, file) != valueLength) break;
 
         data.first[std::string(key.begin(), key.end())] = std::string(value.begin(), value.end());
+        if (has_expiry) data.second[std::string(key.begin(), key.end())] = expiry;
     }
 
     fclose(file);

@@ -45,7 +45,9 @@ RespValue CommandHandler::executeCommand(std::string &command, RespArray &args)
 
 void CommandHandler::loadFromRdb(const std::string &rdbFilePath)
 {
-    kv_store = parseRdb(rdbFilePath).first;
+    auto a = parseRdb(rdbFilePath);
+    kv_store = a.first;
+    kexp_store = a.second;
 }
 
 std::vector<std::string> CommandHandler::getAllKeys()
