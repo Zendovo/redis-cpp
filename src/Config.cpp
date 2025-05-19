@@ -20,7 +20,10 @@ const unordered_map<string, OneArgHandle> OneArgs{
     // Writing out the whole lambda
     {"--dir", [](RedisConfig &s, const string &arg)
      {
-         s.dir = arg;
+         if (arg[arg.size() - 1] == '/')
+             s.dir = arg.substr(0, arg.size() - 1);
+         else
+             s.dir = arg;
      }},
     {"--dbfilename", [](RedisConfig &s, const string &arg)
      {
@@ -29,6 +32,11 @@ const unordered_map<string, OneArgHandle> OneArgs{
     {"--port", [](RedisConfig &s, const string &arg)
      {
          s.port = stoi(arg);
+     }},
+    {"--replicaof", [](RedisConfig &s, const string &arg)
+     {
+         s.isReplica = true;
+         s.replicaof = arg;
      }}};
 
 RedisConfig parseConfig(int argc, char *argv[])

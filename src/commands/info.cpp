@@ -11,11 +11,15 @@ RespValue infoCommand(RespArray &args) {
         return RespValue::error("ERR value is not a string");
     }
 
+    CommandHandler *instance = CommandHandler::getInstance();
     if (args[1].str == "replication") {
+        if (instance->config.isReplica) {
+            return RespValue::bulkString("role:slave");
+        }
+        
         return RespValue::bulkString("role:master");
     }
     
-    CommandHandler *instance = CommandHandler::getInstance();
     std::optional<std::string> value = instance->get(args[1].str);
     if (!value.has_value()) {
         return RespValue::nullBulkString();
