@@ -8,11 +8,29 @@
 #include <unistd.h>
 #include <fstream>
 
-std::string CommandHandler::handleCommand(std::string &command)
+std::string CommandHandler::handleCommand(std::string &command, int client_fd)
 {
     std::istringstream stream(command);
     RespValue value = Resp::parse(stream);
     Command cmd = Resp::parseCommand(value);
+
+    // Handle PSYNC seperately
+    if (cmd.name.compare("PSYNC") == 0)
+    {
+        std::cout << "Received PSYNC command from replica" << std::endl;
+
+        // Send FULLRESYNC response
+        CommandHandler *instance = CommandHandler::getInstance();
+        std::string replid = instance->config.master_replid;
+        std::string offset = std::to_string(instance->config.master_repl_offset);
+        std::string fullResyncResponse = "+FULLRESYNC " + replid + " " + offset + "\r\n";
+        send(client_fd, fullResyncResponse.c_str(), fullResyncResponse.size(), 0);
+
+        // Send RDB file
+        instance->sendRdbFile(client_fd);
+        return "";
+    }
+
     RespValue response = executeCommand(cmd.name, cmd.args);
     std::string resp = Resp::buildRespString(response);
     std::cout << "Response: " << Resp::printEscapedString(resp) << std::endl;
@@ -113,6 +131,104 @@ void CommandHandler::saveToRdb(const std::string &rdbFilePath)
 void CommandHandler::saveToRdb()
 {
     saveToRdb(config.dir + "/" + config.dbfilename);
+}
+
+void CommandHandler::sendRdbFile(int client_fd)
+{
+    std::ifstream rdbFile(config.dir + "/" + config.dbfilename, std::ios::binary | std::ios::ate);
+    if (!rdbFile.is_open())
+    {
+        std::cerr << "Failed to open RDB file for sending\n";
+        return;
+    }
+
+    // Get the size of the file
+    std::streamsize fileSize = rdbFile.tellg();
+    rdbFile.seekg(0, std::ios::beg);
+
+    // Send the file size in the required format
+    std::string header = "$" + std::to_string(fileSize) + "\r\n";
+    if (send(client_fd, header.c_str(), header.size(), 0) == -1)
+    {
+        std::cerr << "Failed to send RDB file size to client\n";
+        rdbFile.close();
+        return;
+    }
+
+    // Send the binary contents of the file
+    char buffer[4096];
+    while (rdbFile.read(buffer, sizeof(buffer)) || rdbFile.gcount() > 0)
+    {
+        ssize_t bytesSent = send(client_fd, buffer, rdbFile.gcount(), 0);
+        if (bytesSent == -1)
+        {
+            std::cerr << "Failed to send RDB file to client\n";
+            break;
+        }
+    }
+
+    // Close the connection with the client after sending the file
+    close(client_fd);
+
+    rdbFile.close();
+    std::cout << "RDB file sent successfully\n";
+}
+
+void CommandHandler::receiveRdbFile()
+{
+    if (setup_fd == -1)
+    {
+        std::cerr << "Master connection not established\n";
+        return;
+    }
+
+    std::ofstream rdbFile(config.dir + "/" + config.dbfilename, std::ios::binary);
+    if (!rdbFile.is_open())
+    {
+        std::cerr << "Failed to open RDB file for writing\n";
+        return;
+    }
+
+    char buffer[4096];
+    ssize_t bytesRead;
+    std::cout << "Receiving RDB file from master...\n";
+    bool headerReceived = false;
+    std::string headerBuffer;
+
+    while ((bytesRead = recv(setup_fd, buffer, sizeof(buffer), 0)) > 0)
+    {
+        if (!headerReceived)
+        {
+            headerBuffer.append(buffer, bytesRead);
+            size_t pos = headerBuffer.find("\r\n");
+            if (pos != std::string::npos)
+            {
+                headerReceived = true;
+                // Remove the header from the buffer
+                headerBuffer.erase(0, pos + 2);
+                rdbFile.write(headerBuffer.data(), headerBuffer.size());
+            }
+        }
+        else
+        {
+            rdbFile.write(buffer, bytesRead);
+        }
+    }
+    std::cout << "bytesRead:" << bytesRead << std::endl;
+
+    if (bytesRead == -1)
+    {
+        std::cerr << "Error receiving RDB file from master\n";
+    }
+    else
+    {
+        std::cout << "RDB file received successfully\n";
+    }
+
+    rdbFile.close();
+
+    close(setup_fd); // Close the connection after receiving the file
+    setup_fd = -1;
 }
 
 std::vector<std::string> CommandHandler::getAllKeys()
@@ -227,50 +343,75 @@ int CommandHandler::setupReplica(std::string &ip, int port)
         return -1;
     }
 
+    setup_fd = sock;
+
     char response[1024] = {0};
     int len;
 
     // PING
     std::string ping_command = "*1\r\n$4\r\nPING\r\n";
     len = sendCommandToSock(sock, ping_command, response);
-    std::cout << "Response from master: " << Resp::printEscapedString(std::string(response, len)) << std::endl;
     response[1024] = {0};
 
     // REPLCONF
     std::string replconf_cmd1 = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n" + std::to_string(config.port) + "\r\n";
     len = sendCommandToSock(sock, replconf_cmd1, response);
-    std::cout << "Response from master: " << std::string(response, len) << std::endl;
     response[1024] = {0};
 
     std::string replconf_cmd2 = "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
     len = sendCommandToSock(sock, replconf_cmd2, response);
-    std::cout << "Response from master: " << std::string(response, len) << std::endl;
     response[1024] = {0};
 
     // PSYNC
     std::string psync_cmd = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
     len = sendCommandToSock(sock, psync_cmd, response);
-    std::cout << "Response from master: " << std::string(response, len) << std::endl;
-    response[1024] = {0};
+    std::string fullresync(response);
+    
+    receiveRdbFile();
 
-    close(sock);
+    // Close socket after receiving RDB file
     return 0;
 }
 
 int sendCommandToSock(int sock, std::string &command, char *response)
 {
     std::cout << "Sending command to socket: " << Resp::printEscapedString(command) << std::endl;
-    send(sock, command.c_str(), command.size(), 0);
 
-    int len = recv(sock, response, sizeof(response) - 1, 0);
-    if (len > 0)
+    // Send the command
+    if (send(sock, command.c_str(), command.size(), 0) == -1)
     {
-        std::cout << "Response from socket: " << std::string(response, len) << std::endl;
-    }
-    else
-    {
-        std::cerr << "Error receiving response from socket" << std::endl;
+        std::cerr << "Error sending command to socket" << std::endl;
+        return -1;
     }
 
-    return len;
+    // Wait for the response
+    int totalBytesReceived = 0;
+    while (true)
+    {
+        int len = recv(sock, response + totalBytesReceived, 1024 - totalBytesReceived - 1, 0);
+        if (len > 0)
+        {
+            totalBytesReceived += len;
+            response[totalBytesReceived] = '\0';
+
+            // Check if the response is complete (ends with \r\n)
+            if (totalBytesReceived >= 2 && response[totalBytesReceived - 2] == '\r' && response[totalBytesReceived - 1] == '\n')
+            {
+                std::cout << "Response from master: " << Resp::printEscapedString(std::string(response, totalBytesReceived)) << std::endl;
+                break;
+            }
+        }
+        else if (len == 0)
+        {
+            std::cerr << "Connection closed by peer" << std::endl;
+            break;
+        }
+        else
+        {
+            std::cerr << "Error receiving response from socket" << std::endl;
+            return -1;
+        }
+    }
+
+    return totalBytesReceived;
 }

@@ -13,7 +13,7 @@
 class CommandHandler
 {
 public:
-    static std::string handleCommand(std::string &command);
+    static std::string handleCommand(std::string &command, int client_fd);
     static CommandHandler *getInstance();
     void operator=(const CommandHandler &) = delete;
     CommandHandler(const CommandHandler &) = delete;
@@ -24,8 +24,12 @@ public:
     void loadFromRdb(const std::string &rdbFilePath);
     void saveToRdb(const std::string &rdbFilePath);
     void saveToRdb();
+
+    int setup_fd = -1;
     int setup();
     int setupReplica(std::string &ip, int port);
+    void sendRdbFile(int client_fd);
+    void receiveRdbFile();
 
     std::vector<std::string> getAllKeys();
     void set(std::string &key, std::string &value, int expire_time = -1);

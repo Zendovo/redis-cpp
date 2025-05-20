@@ -99,7 +99,7 @@ int Server::handleClientInput(int client_fd)
 
   std::string command(buffer);
   std::cout << "Received command: " << Resp::printEscapedString(command) << std::endl;
-  std::string response = CommandHandler::handleCommand(command);
+  std::string response = CommandHandler::handleCommand(command, client_fd);
 
   if (send(client_fd, (const void *)response.c_str(), response.length(), 0) == -1)
   {
