@@ -177,21 +177,21 @@ int CommandHandler::setupReplica(std::string &ip, int port)
     response[1024] = {0};
 
     // REPLCONF
-    // std::string replconf_cmd1 = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n" + std::to_string(port) + "\r\n";
-    // len = sendCommandToSock(sock, replconf_cmd1, response);
-    // std::cout << "Response from master: " << std::string(response, len) << std::endl;
-    // response[1024] = {0};
+    std::string replconf_cmd1 = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n" + std::to_string(config.port) + "\r\n";
+    len = sendCommandToSock(sock, replconf_cmd1, response);
+    std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    response[1024] = {0};
 
-    // std::string replconf_cmd2 = "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
-    // len = sendCommandToSock(sock, replconf_cmd2, response);
-    // std::cout << "Response from master: " << std::string(response, len) << std::endl;
-    // response[1024] = {0};
+    std::string replconf_cmd2 = "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
+    len = sendCommandToSock(sock, replconf_cmd2, response);
+    std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    response[1024] = {0};
 
-    // // PSYNC
-    // std::string psync_cmd = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
-    // len = sendCommandToSock(sock, psync_cmd, response);
-    // std::cout << "Response from master: " << std::string(response, len) << std::endl;
-    // response[1024] = {0};
+    // PSYNC
+    std::string psync_cmd = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
+    len = sendCommandToSock(sock, psync_cmd, response);
+    std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    response[1024] = {0};
 
     close(sock);
     return 0;
