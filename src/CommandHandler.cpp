@@ -138,6 +138,9 @@ int CommandHandler::setupReplica(std::string &ip, int port)
 {
     // Handshake with master
     std::cout << "Connecting to master at " << ip << ":" << port << std::endl;
+    if (ip.compare("localhost") == 0) {
+        ip = "127.0.0.1";
+    }
 
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0)
@@ -170,25 +173,25 @@ int CommandHandler::setupReplica(std::string &ip, int port)
     // PING
     std::string ping_command = "*1\r\n$4\r\nPING\r\n";
     len = sendCommandToSock(sock, ping_command, response);
-    std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    std::cout << "Response from master: " << Resp::printEscapedString(std::string(response, len)) << std::endl;
     response[1024] = {0};
 
     // REPLCONF
-    std::string replconf_cmd1 = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n" + std::to_string(port) + "\r\n";
-    len = sendCommandToSock(sock, replconf_cmd1, response);
-    std::cout << "Response from master: " << std::string(response, len) << std::endl;
-    response[1024] = {0};
+    // std::string replconf_cmd1 = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n" + std::to_string(port) + "\r\n";
+    // len = sendCommandToSock(sock, replconf_cmd1, response);
+    // std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    // response[1024] = {0};
 
-    std::string replconf_cmd2 = "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
-    len = sendCommandToSock(sock, replconf_cmd2, response);
-    std::cout << "Response from master: " << std::string(response, len) << std::endl;
-    response[1024] = {0};
+    // std::string replconf_cmd2 = "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
+    // len = sendCommandToSock(sock, replconf_cmd2, response);
+    // std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    // response[1024] = {0};
 
-    // PSYNC
-    std::string psync_cmd = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
-    len = sendCommandToSock(sock, psync_cmd, response);
-    std::cout << "Response from master: " << std::string(response, len) << std::endl;
-    response[1024] = {0};
+    // // PSYNC
+    // std::string psync_cmd = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
+    // len = sendCommandToSock(sock, psync_cmd, response);
+    // std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    // response[1024] = {0};
 
     close(sock);
     return 0;
@@ -196,7 +199,7 @@ int CommandHandler::setupReplica(std::string &ip, int port)
 
 int sendCommandToSock(int sock, std::string &command, char *response)
 {
-    std::cout << "Sending command to socket: " << command << std::endl;
+    std::cout << "Sending command to socket: " << Resp::printEscapedString(command) << std::endl;
     send(sock, command.c_str(), command.size(), 0);
 
     int len = recv(sock, response, sizeof(response) - 1, 0);
