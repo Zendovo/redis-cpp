@@ -139,6 +139,10 @@ void CommandHandler::sendRdbFile(int client_fd)
     if (!rdbFile.is_open())
     {
         std::cerr << "Failed to open RDB file for sending\n";
+        std::cout << "Sending empty RDB file\n";
+        std::string emptyRdb = "$" + std::to_string(sizeof("524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2") - 1) + "\r\n";
+        emptyRdb += "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2\r\n";
+        send(client_fd, emptyRdb.c_str(), emptyRdb.size(), 0);
         return;
     }
 
