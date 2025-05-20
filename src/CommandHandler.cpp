@@ -1,6 +1,11 @@
 #include "../include/CommandHandler.hpp"
 #include "../include/CommandRegistry.hpp"
 #include "../include/RdbParser.hpp"
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <unistd.h>
 
 std::string CommandHandler::handleCommand(std::string &command)
 {
@@ -106,4 +111,103 @@ void CommandHandler::del(std::string &key)
 {
     std::lock_guard<std::mutex> lock(kv_mutex);
     kv_store.erase(key);
+}
+
+int CommandHandler::setup()
+{
+    if (config.isReplica) {
+        std::string ip_port = config.replicaof;
+        size_t colon_pos = ip_port.find(' ');
+        if (colon_pos == std::string::npos)
+        {
+            std::cerr << "Invalid replicaof format. Expected <ip> <port>" << std::endl;
+            return -1;
+        }
+
+        std::string ip = ip_port.substr(0, colon_pos);
+        int port = std::stoi(ip_port.substr(colon_pos + 1));
+
+        return setupReplica(ip, port);
+    }
+
+    config.master_replid = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
+    return 0;
+}
+
+int CommandHandler::setupReplica(std::string &ip, int port)
+{
+    // Handshake with master
+    std::cout << "Connecting to master at " << ip << ":" << port << std::endl;
+
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0)
+    {
+        std::cerr << "Error creating socket" << std::endl;
+        return -1;
+    }
+
+    struct sockaddr_in server_address;
+    server_address.sin_family = AF_INET;
+    server_address.sin_port = htons(port);
+
+    if (inet_pton(AF_INET, ip.c_str(), &server_address.sin_addr) <= 0)
+    {
+        std::cerr << "Invalid address or address not supported" << std::endl;
+        close(sock);
+        return -1;
+    }
+
+    if (connect(sock, (struct sockaddr *)&server_address, sizeof(server_address)) < 0)
+    {
+        std::cerr << "Connection to master failed" << std::endl;
+        close(sock);
+        return -1;
+    }
+
+    char response[1024] = {0};
+    int len;
+
+    // PING
+    std::string ping_command = "*1\r\n$4\r\nPING\r\n";
+    len = sendCommandToSock(sock, ping_command, response);
+    std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    response[1024] = {0};
+
+    // REPLCONF
+    std::string replconf_cmd1 = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n" + std::to_string(port) + "\r\n";
+    len = sendCommandToSock(sock, replconf_cmd1, response);
+    std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    response[1024] = {0};
+
+    std::string replconf_cmd2 = "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
+    len = sendCommandToSock(sock, replconf_cmd2, response);
+    std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    response[1024] = {0};
+
+    // PSYNC
+    std::string psync_cmd = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
+    len = sendCommandToSock(sock, psync_cmd, response);
+    std::cout << "Response from master: " << std::string(response, len) << std::endl;
+    response[1024] = {0};
+
+    close(sock);
+    return 0;
+}
+
+int sendCommandToSock(int sock, std::string &command, char *response)
+{
+    std::cout << "Sending command to socket: " << command << std::endl;
+    send(sock, command.c_str(), command.size(), 0);
+
+    int len = recv(sock, response, sizeof(response) - 1, 0);
+    if (len > 0)
+    {
+        std::cout << "Response from socket: " << std::string(response, len) << std::endl;
+    }
+    else
+    {
+        std::cerr << "Error receiving response from socket" << std::endl;
+    }
+
+    return len;
 }

@@ -22,6 +22,8 @@ public:
     RedisConfig config;
 
     void loadFromRdb(const std::string &rdbFilePath);
+    int setup();
+    int setupReplica(std::string &ip, int port);
 
     std::vector<std::string> getAllKeys();
     void set(std::string &key, std::string &value, int expire_time = -1);
@@ -42,5 +44,7 @@ protected:
     ~CommandHandler() {}
 
 };
+
+int sendCommandToSock(int sock, std::string &command, char *response);
 
 #endif

@@ -14,10 +14,16 @@ RespValue infoCommand(RespArray &args) {
     CommandHandler *instance = CommandHandler::getInstance();
     if (args[1].str == "replication") {
         if (instance->config.isReplica) {
-            return RespValue::bulkString("role:slave");
+            std::string replicationInfo = "role:slave\r\n";
+            replicationInfo += "master_replid:" + instance->config.master_replid + "\r\n";
+            replicationInfo += "master_repl_offset:" + std::to_string(instance->config.master_repl_offset) + "\r\n";
+            return RespValue::bulkString(replicationInfo);
         }
         
-        return RespValue::bulkString("role:master");
+        std::string replicationInfo = "role:master\r\n";
+        replicationInfo += "master_replid:" + instance->config.master_replid + "\r\n";
+        replicationInfo += "master_repl_offset:" + std::to_string(instance->config.master_repl_offset) + "\r\n";
+        return RespValue::bulkString(replicationInfo);
     }
     
     std::optional<std::string> value = instance->get(args[1].str);
