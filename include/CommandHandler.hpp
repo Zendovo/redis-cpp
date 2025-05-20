@@ -22,6 +22,8 @@ public:
     RedisConfig config;
 
     void loadFromRdb(const std::string &rdbFilePath);
+    void saveToRdb(const std::string &rdbFilePath);
+    void saveToRdb();
     int setup();
     int setupReplica(std::string &ip, int port);
 

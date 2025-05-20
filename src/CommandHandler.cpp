@@ -6,6 +6,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
+#include <fstream>
 
 std::string CommandHandler::handleCommand(std::string &command)
 {
@@ -53,6 +54,65 @@ void CommandHandler::loadFromRdb(const std::string &rdbFilePath)
     auto a = parseRdb(rdbFilePath);
     kv_store = a.first;
     kexp_store = a.second;
+}
+
+void CommandHandler::saveToRdb(const std::string &rdbFilePath)
+{
+    std::lock_guard<std::mutex> lock(kv_mutex);
+
+    std::ofstream file(rdbFilePath, std::ios::binary);
+    if (!file.is_open()) {
+        std::cerr << "Error opening RDB file for writing: " << rdbFilePath << std::endl;
+        return;
+    }
+
+    // Write header
+    file.write("REDIS", 5);
+    file.write("0003", 4);
+
+    unsigned char db_sel_marker = 0xFE;
+    file.write(reinterpret_cast<const char*>(&db_sel_marker), 1);
+    unsigned char db_sel = 0x00;
+    file.write(reinterpret_cast<const char*>(&db_sel), 1);
+
+    // Write key-value pairs
+    for (const auto &pair : kv_store) {
+        size_t key_len = pair.first.size();
+        size_t value_len = pair.second.size();
+
+        // exp
+        if (kexp_store.find(pair.first.data()) != kexp_store.end()) {
+            long exp = kexp_store.at(pair.first.data());
+
+            unsigned char exp_marker = 0xFC;
+            file.write(reinterpret_cast<const char*>(&exp_marker), 1);
+            
+            uint64_t exp_8byte = static_cast<uint64_t>(exp);
+            file.write(reinterpret_cast<const char*>(&exp_8byte), sizeof(exp_8byte));
+        }
+
+        // type
+        unsigned char value_type = 0x00;
+        file.write(reinterpret_cast<const char*>(&value_type), 1);
+
+        // key
+        file.write(reinterpret_cast<const char *>(&key_len), 1);
+        file.write(pair.first.data(), key_len);
+
+        // value
+        file.write(reinterpret_cast<const char *>(&value_len), 1);
+        file.write(pair.second.data(), value_len);
+    }
+
+    unsigned char end_marker = 0xFF;
+    file.write(reinterpret_cast<const char*>(&end_marker), 1);
+
+    file.close();
+}
+
+void CommandHandler::saveToRdb()
+{
+    saveToRdb(config.dir + "/" + config.dbfilename);
 }
 
 std::vector<std::string> CommandHandler::getAllKeys()

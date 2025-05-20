@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <string>
 #include <cstring>
+#include <csignal>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -13,11 +14,16 @@
 #include "../include/Config.hpp"
 #include "../include/CommandHandler.hpp"
 
+void handleExit(int signal);
+
 int main(int argc, char **argv)
 {
   // Flush after every std::cout / std::cerr
   std::cout << std::unitbuf;
   std::cerr << std::unitbuf;
+
+  std::signal(SIGINT, handleExit);
+  std::signal(SIGTERM, handleExit);
 
   int server_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server_fd < 0)
@@ -69,4 +75,11 @@ int main(int argc, char **argv)
   server.startLoop();
 
   return 0;
+}
+
+void handleExit(int signal)
+{
+  std::cout << "Saving data to RDB file before exiting..." << std::endl;
+  CommandHandler::getInstance()->saveToRdb();
+  exit(signal);
 }
