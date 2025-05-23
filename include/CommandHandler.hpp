@@ -25,7 +25,7 @@ public:
     void saveToRdb(const std::string &rdbFilePath);
     void saveToRdb();
 
-    int setup_fd = -1;
+    int master_fd = -1;
     int setup();
     int setupReplica(std::string &ip, int port);
     void sendRdbFile(int client_fd);
@@ -44,6 +44,7 @@ private:
     std::mutex kv_mutex;
     
     static RespValue executeCommand(std::string &command, RespArray &args);
+    void propagateCommandToReplicas(std::string &command);
 
 protected:
     CommandHandler() {}

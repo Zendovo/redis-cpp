@@ -32,9 +32,53 @@ std::string CommandHandler::handleCommand(std::string &command, int client_fd)
     }
 
     RespValue response = executeCommand(cmd.name, cmd.args);
+    if (cmd.name.compare("SET") == 0) {
+        // Propagate SET command to replicas
+        CommandHandler *instance = CommandHandler::getInstance();
+        instance->propagateCommandToReplicas(command);
+    }
     std::string resp = Resp::buildRespString(response);
     std::cout << "Response: " << Resp::printEscapedString(resp) << std::endl;
     return resp;
+}
+
+void CommandHandler::propagateCommandToReplicas(std::string &command)
+{
+    std::lock_guard<std::mutex> lock(kv_mutex);
+    for (int i = 0; i < 5; i++)
+    {
+        if (config.replica_ports[i] != 0)
+        {
+            int sock = socket(AF_INET, SOCK_STREAM, 0);
+            if (sock < 0)
+            {
+                std::cerr << "Error creating socket" << std::endl;
+                continue;
+            }
+
+            struct sockaddr_in server_address;
+            server_address.sin_family = AF_INET;
+            server_address.sin_port = htons(config.replica_ports[i]);
+
+            if (inet_pton(AF_INET, "127.0.0.1", &server_address.sin_addr) <= 0)
+            {
+                std::cerr << "Invalid address or address not supported" << std::endl;
+                close(sock);
+                continue;
+            }
+
+            if (connect(sock, (struct sockaddr *)&server_address, sizeof(server_address)) < 0)
+            {
+                std::cerr << "Connection to replica failed" << std::endl;
+                close(sock);
+                continue;
+            }
+
+            std::cout << "Connected to replica at port " << config.replica_ports[i] << std::endl;
+            send(sock, command.c_str(), command.size(), 0);
+            close(sock);
+        }
+    }
 }
 
 CommandRegistrar::CommandRegistrar(const std::string &name, std::function<RespValue(RespArray &)> func)
@@ -180,16 +224,13 @@ void CommandHandler::sendRdbFile(int client_fd)
         }
     }
 
-    // Close the connection with the client after sending the file
-    close(client_fd);
-
     rdbFile.close();
     std::cout << "RDB file sent successfully\n";
 }
 
 void CommandHandler::receiveRdbFile()
 {
-    if (setup_fd == -1)
+    if (master_fd == -1)
     {
         std::cerr << "Master connection not established\n";
         return;
@@ -208,7 +249,7 @@ void CommandHandler::receiveRdbFile()
     bool headerReceived = false;
     std::string headerBuffer;
 
-    while ((bytesRead = recv(setup_fd, buffer, sizeof(buffer), 0)) > 0)
+    while ((bytesRead = recv(master_fd, buffer, sizeof(buffer), 0)) > 0)
     {
         if (!headerReceived)
         {
@@ -224,6 +265,15 @@ void CommandHandler::receiveRdbFile()
         }
         else
         {
+            for (ssize_t i = 0; i < bytesRead; ++i)
+            {
+                if (static_cast<unsigned char>(buffer[i]) == 0xFF)
+                {
+                    rdbFile.write(buffer, i + 1);
+                    std::cout << "End marker 0xFF received, stopping reception\n";
+                    break;
+                }
+            }
             rdbFile.write(buffer, bytesRead);
         }
     }
@@ -239,9 +289,6 @@ void CommandHandler::receiveRdbFile()
     }
 
     rdbFile.close();
-
-    close(setup_fd); // Close the connection after receiving the file
-    setup_fd = -1;
 }
 
 std::vector<std::string> CommandHandler::getAllKeys()
@@ -356,7 +403,7 @@ int CommandHandler::setupReplica(std::string &ip, int port)
         return -1;
     }
 
-    setup_fd = sock;
+    master_fd = sock;
 
     char response[1024] = {0};
     int len;

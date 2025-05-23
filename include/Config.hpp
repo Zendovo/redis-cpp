@@ -14,6 +14,10 @@ struct RedisConfig
     std::string replicaof;
     std::string master_replid;
     int master_repl_offset = 0;
+
+    int replica_ports[5] = {0, 0, 0, 0, 0};
+    std::string replica_ips[5] = {"", "", "", "", ""};
+    int replica_count = 0;
 };
 
 RedisConfig parseConfig(int argc, char *argv[]);

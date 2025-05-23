@@ -21,6 +21,7 @@ RespValue infoCommand(RespArray &args) {
         }
         
         std::string replicationInfo = "role:master\r\n";
+        replicationInfo += "connected_slaves:" + std::to_string(instance->config.replica_count) + "\r\n";
         replicationInfo += "master_replid:" + instance->config.master_replid + "\r\n";
         replicationInfo += "master_repl_offset:" + std::to_string(instance->config.master_repl_offset) + "\r\n";
         return RespValue::bulkString(replicationInfo);
