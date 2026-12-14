@@ -4,6 +4,9 @@
 #include <iostream>
 #include <random>
 #include <stdexcept>
+#include <system_error>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/epoll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -47,6 +50,15 @@ Server::Server(int fd) : server_fd(fd)
 void Server::addConnection(int fd, bool connecting)
 {
     setNonBlocking(fd);
+
+    // SET's +OK and the later WAIT reply can be flushed on separate epoll turns.
+    // Nagle can hold the second small write until the peer's delayed TCP ACK arrives.
+    // Use TCP_NODELAY on both accepted sockets and outbound replica connections so
+    // client replies and replication control frames can be sent as soon as they are ready.
+    const int enabled = 1;
+    if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled)) < 0)
+        throw std::system_error(errno, std::generic_category(), "Failed to set TCP_NODELAY");
+
     epoll_event event{};
     event.events = EPOLLIN | EPOLLRDHUP;
     if (connecting)
@@ -107,6 +119,7 @@ bool Server::flushOutput(int fd)
     auto &connection = connections.at(fd);
     while (connection.sent < connection.output.size())
     {
+        // Keep batching frames already queued together even with TCP_NODELAY enabled.
         auto count = send(fd, connection.output.data() + connection.sent,
                           connection.output.size() - connection.sent, MSG_NOSIGNAL);
         if (count < 0 && errno == EINTR)
