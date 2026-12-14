@@ -1,57 +1,57 @@
 #ifndef COMMAND_HANDLER_HPP
 #define COMMAND_HANDLER_HPP
 
-#include <iostream>
+#include <functional>
 #include <string>
 #include <unordered_map>
-#include <functional>
-#include <mutex>
-#include <optional>
-#include "Resp.hpp"
+
 #include "Config.hpp"
+#include "RdbParser.hpp"
+#include "Resp.hpp"
+
+struct SetOperation
+{
+    std::string key;
+    std::string value;
+    std::optional<int64_t> expiration;
+
+    std::string encode() const;
+};
+
+RespValue parseSet(const RespArray &args, SetOperation &operation);
 
 class CommandHandler
 {
 public:
-    static std::string handleCommand(std::string &command, int client_fd);
     static CommandHandler *getInstance();
-    void operator=(const CommandHandler &) = delete;
     CommandHandler(const CommandHandler &) = delete;
+    void operator=(const CommandHandler &) = delete;
 
     std::unordered_map<std::string, std::function<RespValue(RespArray &)>> command_map;
     RedisConfig config;
 
-    void loadFromRdb(const std::string &rdbFilePath);
-    void saveToRdb(const std::string &rdbFilePath);
+    void loadPersistence();
     void saveToRdb();
+    std::string snapshot() const;
+    void loadSnapshot(const std::string &bytes);
 
-    int master_fd = -1;
-    int setup();
-    int setupReplica(std::string &ip, int port);
-    void sendRdbFile(int client_fd);
-    void receiveRdbFile();
-
-    std::vector<std::string> getAllKeys();
-    void set(std::string &key, std::string &value, int expire_time = -1);
-    std::optional<std::string> get(std::string &key);
-    void del(std::string &key);
+    RespValue executeCommand(Command &command);
+    std::vector<std::string> getAllKeys() const;
+    bool appendAof(std::string_view records);
+    void applySet(const std::string &key, const std::string &value, std::optional<int64_t> expiration);
+    std::optional<std::string> get(const std::string &key);
 
 private:
-    static CommandHandler *instance;
-    static std::mutex mutex_;
-    std::unordered_map<std::string, std::string> kv_store;
-    std::unordered_map<std::string, long> kexp_store;
-    std::mutex kv_mutex;
-    
-    static RespValue executeCommand(std::string &command, RespArray &args);
-    void propagateCommandToReplicas(std::string &command);
+    CommandHandler() = default;
+    ~CommandHandler();
 
-protected:
-    CommandHandler() {}
-    ~CommandHandler() {}
+    RdbData data;
+    std::string aofPath;
+    int aofFd = -1;
+    bool aofFailed = false;
 
+    void replaceAof(const RdbData &snapshot);
+    void replayAof();
 };
-
-int sendCommandToSock(int sock, std::string &command, char *response);
 
 #endif

@@ -1,23 +1,25 @@
 #ifndef CONFIG_HPP
 #define CONFIG_HPP
 
+#include <cstdint>
 #include <string>
 
 struct RedisConfig
 {
-    std::string dir;
+    std::string dir = ".";
     std::string dbfilename;
-    bool verbose;
+    bool verbose = true;
+    bool appendonly = false;
+    std::string appendfilename = "appendonly.aof";
     int port = 6379;
 
     bool isReplica = false;
     std::string replicaof;
     std::string master_replid;
-    int master_repl_offset = 0;
-
-    int replica_ports[5] = {0, 0, 0, 0, 0};
-    std::string replica_ips[5] = {"", "", "", "", ""};
-    int replica_count = 0;
+    int64_t master_repl_offset = 0;
+    size_t replica_count = 0;
+    size_t replBacklogSize = 1024 * 1024;
+    bool masterLinkUp = false;
 };
 
 RedisConfig parseConfig(int argc, char *argv[]);

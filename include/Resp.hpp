@@ -2,10 +2,10 @@
 #define RESP_HPP
 
 #include <string>
-#include <iostream>
-#include <sstream>
-#include <variant>
-#include <string>
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 struct RespValue;
@@ -65,30 +65,16 @@ struct Command
     std::string name;
     RespArray args;
 
-    Command(const std::string &n, const RespArray &a) : name(n), args(a) {}
 };
 
 class Resp
 {
 public:
-    static RespValue parse(std::istream &in);
-
-    static Command parseCommand(RespValue &value);
-
-    static std::string buildRespString(RespValue &value);
-
-    static std::string printEscapedString(std::string);
-
-private:
-    static RespValue parseSimpleString(std::istream &in);
-
-    static RespValue parseError(std::istream &in);
-
-    static RespValue parseInteger(std::istream &in);
-
-    static RespValue parseBulkString(std::istream &in);
-
-    static RespValue parseArray(std::istream &in);
+    // A missing result means the buffer ends in an incomplete command.
+    static std::optional<Command> parseCommand(std::string_view buffer, size_t &consumed);
+    static std::string encodeCommand(std::initializer_list<std::string_view> args);
+    static bool parseInteger(std::string_view text, int64_t &number);
+    static std::string buildRespString(const RespValue &value);
 };
 
-#endif // RESP_HPP
+#endif

@@ -1,36 +1,34 @@
-#include <chrono>
+#include <limits>
 #include <strings.h>
-#include "../../include/CommandRegistry.hpp"
-#include "../../include/Resp.hpp"
 #include "../../include/CommandHandler.hpp"
 
-RespValue setCommand(RespArray &args) {
-    if (args.size() < 3) {
-        return RespValue::error("ERR Wrong number of arguments for 'SET' command");
-    }
+RespValue parseSet(const RespArray &args, SetOperation &operation)
+{
+    if (args.size() != 3 && args.size() != 5)
+        return RespValue::error("ERR wrong number of arguments for 'SET' command");
 
-    if (args[1].type != RespValue::Type::BulkString) {
-        return RespValue::error("ERR value is not a string");
-    }
-
-    CommandHandler *instance = CommandHandler::getInstance();
-
-    if (args.size() == 5) {
-        if (strcasecmp(args[3].str.c_str(), "PX") != 0) {
-            return RespValue::error("ERR invalid command format");
-        }
-        try {
-            instance->set(args[1].str, args[2].str, std::stoi(args[4].str));
-        } catch (const std::invalid_argument &e) {
+    std::optional<int64_t> expiration;
+    if (args.size() == 5)
+    {
+        int64_t time;
+        auto now = nowInMilliseconds();
+        if (!Resp::parseInteger(args[4].str, time) || time <= 0)
             return RespValue::error("ERR invalid expire time");
-        } catch (const std::out_of_range &e) {
-            return RespValue::error("ERR expire time out of range");
-        }
-    } else {
-        instance->set(args[1].str, args[2].str);
+        if (strcasecmp(args[3].str.c_str(), "PX") == 0 && time <= std::numeric_limits<int64_t>::max() - now)
+            expiration = now + time;
+        else if (strcasecmp(args[3].str.c_str(), "PXAT") == 0)
+            expiration = time;
+        else
+            return RespValue::error("ERR invalid expiration option or out-of-range time");
     }
 
+    operation = {args[1].str, args[2].str, expiration};
     return RespValue::simpleString("OK");
 }
 
-REGISTER_COMMAND("SET", setCommand);
+std::string SetOperation::encode() const
+{
+    if (expiration)
+        return Resp::encodeCommand({"SET", key, value, "PXAT", std::to_string(*expiration)});
+    return Resp::encodeCommand({"SET", key, value});
+}

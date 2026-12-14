@@ -1,3 +1,4 @@
+#include <strings.h>
 #include "../../include/CommandRegistry.hpp"
 #include "../../include/Resp.hpp"
 #include "../../include/CommandHandler.hpp"
@@ -11,7 +12,7 @@ RespValue configCommand(RespArray &args) {
         return RespValue::error("ERR value is not a string");
     }
 
-    if (args[1].str.compare("GET") == 0) {
+    if (strcasecmp(args[1].str.c_str(), "GET") == 0) {
         if (args[2].type != RespValue::Type::BulkString) {
             return RespValue::error("ERR value is not a string");
         }
@@ -20,10 +21,19 @@ RespValue configCommand(RespArray &args) {
             return RespValue::array_f({RespValue::bulkString("dir"), RespValue::bulkString(instance->config.dir)});
         } else if (args[2].str == "dbfilename") {
             return RespValue::array_f({RespValue::bulkString("dbfilename"), RespValue::bulkString(instance->config.dbfilename)});
+        } else if (args[2].str == "appendonly") {
+            return RespValue::array_f({RespValue::bulkString("appendonly"),
+                RespValue::bulkString(instance->config.appendonly ? "yes" : "no")});
+        } else if (args[2].str == "appendfilename") {
+            return RespValue::array_f({RespValue::bulkString("appendfilename"),
+                RespValue::bulkString(instance->config.appendfilename)});
+        } else if (args[2].str == "repl-backlog-size") {
+            return RespValue::array_f({RespValue::bulkString("repl-backlog-size"),
+                RespValue::bulkString(std::to_string(instance->config.replBacklogSize))});
         } else {
             return RespValue::error("ERR unknown configuration parameter");
         }
-    } else if (args[1].str.compare("SET") == 0) {
+    } else if (strcasecmp(args[1].str.c_str(), "SET") == 0) {
         if (args.size() != 4) {
             return RespValue::error("ERR Wrong number of arguments for 'CONFIG SET' command");
         }

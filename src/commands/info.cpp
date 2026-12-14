@@ -15,6 +15,8 @@ RespValue infoCommand(RespArray &args) {
     if (args[1].str == "replication") {
         if (instance->config.isReplica) {
             std::string replicationInfo = "role:slave\r\n";
+            replicationInfo += std::string("master_link_status:") +
+                               (instance->config.masterLinkUp ? "up\r\n" : "down\r\n");
             replicationInfo += "master_replid:" + instance->config.master_replid + "\r\n";
             replicationInfo += "master_repl_offset:" + std::to_string(instance->config.master_repl_offset) + "\r\n";
             return RespValue::bulkString(replicationInfo);
